@@ -15,7 +15,9 @@ interface BackendLogPage {
   items?: LogEntry[];
   Items?: LogEntry[];
 }
-export interface LogQuery { page: number; pageSize: number; level?: LogLevel; search?: string }
+export type LogSource = "eduapi" | "payment";
+
+export interface LogQuery { page: number; pageSize: number; level?: LogLevel; search?: string; source?: LogSource }
 
 function normalize(data: BackendLogPage): LogPage {
   const pageSize = data.pageSize ?? data.page_size ?? data.PageSize ?? 50;
