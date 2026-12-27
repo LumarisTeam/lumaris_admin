@@ -1,6 +1,6 @@
 import { useEffect, useState, useCallback } from "react";
 import { toast } from "sonner";
-import { Plus, Pencil, Trash2, Loader2 } from "lucide-react";
+import { Plus, Pencil, Trash2, Loader2, KeyRound } from "lucide-react";
 import type { ColumnDef } from "@tanstack/react-table";
 import { getAdminSchools, createSchool, updateSchool, deleteSchool } from "@/services/admin/school";
 import type { School, Feature } from "@/types/school";
@@ -29,6 +29,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { ServiceTokenDialog } from "./service-token-dialog";
 
 export default function SchoolManagementPage() {
   const [schools, setSchools] = useState<School[]>([]);
@@ -50,6 +51,9 @@ export default function SchoolManagementPage() {
   // Delete dialog
   const [deleteTarget, setDeleteTarget] = useState<School | null>(null);
   const [deleting, setDeleting] = useState(false);
+
+  // Service token dialog
+  const [tokenTarget, setTokenTarget] = useState<School | null>(null);
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -232,6 +236,16 @@ export default function SchoolManagementPage() {
           <Button
             variant="ghost"
             size="icon-sm"
+            className="rounded-lg"
+            onClick={() => setTokenTarget(row.original)}
+            aria-label={`服务凭据：${row.original.name}`}
+            title="服务凭据"
+          >
+            <KeyRound className="size-3.5" />
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon-sm"
             className="rounded-lg text-destructive hover:text-destructive"
             onClick={() => setDeleteTarget(row.original)}
           >
@@ -401,6 +415,14 @@ export default function SchoolManagementPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {tokenTarget && (
+        <ServiceTokenDialog
+          key={tokenTarget.code}
+          school={tokenTarget}
+          onClose={() => setTokenTarget(null)}
+        />
+      )}
 
       {/* Delete Confirm */}
       <ConfirmDialog

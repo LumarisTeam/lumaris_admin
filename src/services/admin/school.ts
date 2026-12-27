@@ -1,6 +1,6 @@
 import request from "../request";
 import type { ApiResponse, PaginatedData } from "../../types/api";
-import type { School, Feature } from "../../types/school";
+import type { School, Feature, ServiceTokenStatus } from "../../types/school";
 
 export interface CreateSchoolData {
   code: string;
@@ -51,4 +51,29 @@ export async function updateSchool(code: string, data: UpdateSchoolData): Promis
 /** 删除学校 */
 export async function deleteSchool(code: string): Promise<void> {
   await request.delete<ApiResponse<null>>(`/api/v1/admin/schools/${encodeURIComponent(code)}`);
+}
+
+const serviceTokenUrl = (code: string) =>
+  `/api/v1/admin/schools/${encodeURIComponent(code)}/service-token`;
+
+/** 查询服务凭据状态，未设置时返回 null */
+export async function getServiceTokenStatus(code: string): Promise<ServiceTokenStatus | null> {
+  const res = await request.get<ApiResponse<ServiceTokenStatus | null>>(serviceTokenUrl(code), {
+    validateStatus: (status) => status === 200 || status === 404,
+  });
+  if (res.status === 200) return res.data.data;
+  // 学校不存在、后端版本过旧同样是 404，不能当成「未设置」。
+  if (res.data.message === "service token not configured") return null;
+  throw new Error(res.data.message || "请求失败 (404)");
+}
+
+/** 设置或更换服务凭据 */
+export async function setServiceToken(code: string, token: string): Promise<ServiceTokenStatus> {
+  const res = await request.put<ApiResponse<ServiceTokenStatus>>(serviceTokenUrl(code), { token });
+  return res.data.data;
+}
+
+/** 删除服务凭据 */
+export async function deleteServiceToken(code: string): Promise<void> {
+  await request.delete<ApiResponse<null>>(serviceTokenUrl(code));
 }

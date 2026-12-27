@@ -40,6 +40,11 @@ export const WEEK_DAYS = [
   { value: 6, label: "周六" },
 ] as const;
 
+/** Luminous 访问该校 EduApi 的服务凭据状态。接口不返回凭据原文。 */
+export interface ServiceTokenStatus {
+  updated_at: string;
+}
+
 export interface School {
   code: string;
   name: string;
