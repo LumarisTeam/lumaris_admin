@@ -1,8 +1,9 @@
 import request from "../request";
 import type { ApiResponse, PaginatedData } from "../../types/api";
-import type { School, Feature, ServiceTokenStatus } from "../../types/school";
+import type { School, SchoolAssistant, Feature, ServiceTokenStatus } from "../../types/school";
 
 export interface CreateSchoolData {
+  assistant?: SchoolAssistant;
   code: string;
   name: string;
   website: string;
@@ -13,6 +14,7 @@ export interface CreateSchoolData {
 }
 
 export interface UpdateSchoolData {
+  assistant?: SchoolAssistant | null;
   name?: string;
   website?: string;
   edu_system_url?: string;

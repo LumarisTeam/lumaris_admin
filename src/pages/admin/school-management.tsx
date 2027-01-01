@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Plus, Pencil, Trash2, Loader2, KeyRound } from "lucide-react";
 import type { ColumnDef } from "@tanstack/react-table";
@@ -29,6 +29,9 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import {
+  assistantMode, assistantPatch, validAssistantEndpoint, type AssistantMode,
+} from "@/lib/school-assistant";
 import { ServiceTokenDialog } from "./service-token-dialog";
 
 export default function SchoolManagementPage() {
@@ -46,6 +49,9 @@ export default function SchoolManagementPage() {
   const [formFeatures, setFormFeatures] = useState<Feature[]>([]);
   const [formEnabled, setFormEnabled] = useState(true);
   const [formWeekStartDay, setFormWeekStartDay] = useState(0);
+  const [mode, setMode] = useState<AssistantMode>("none");
+  const [endpoint, setEndpoint] = useState("");
+  const invalidEndpoint = mode !== "none" && !validAssistantEndpoint(endpoint.trim());
   const [saving, setSaving] = useState(false);
 
   // Delete dialog
@@ -55,21 +61,20 @@ export default function SchoolManagementPage() {
   // Service token dialog
   const [tokenTarget, setTokenTarget] = useState<School | null>(null);
 
-  const loadData = useCallback(async () => {
-    setLoading(true);
-    try {
-      const res = await getAdminSchools();
-      setSchools(res.items);
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "加载失败");
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
   useEffect(() => {
-    loadData();
-  }, [loadData]);
+    let active = true;
+    getAdminSchools()
+      .then((res) => {
+        if (active) setSchools(res.items);
+      })
+      .catch((err) => {
+        if (active) toast.error(err instanceof Error ? err.message : "加载失败");
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => { active = false; };
+  }, []);
 
   const filtered = schools.filter(
     (s) =>
@@ -79,6 +84,8 @@ export default function SchoolManagementPage() {
 
   const openCreate = () => {
     setEditing(null);
+    setMode("none");
+    setEndpoint("");
     setFormCode("");
     setFormName("");
     setFormWebsite("");
@@ -91,6 +98,8 @@ export default function SchoolManagementPage() {
 
   const openEdit = (school: School) => {
     setEditing(school);
+    setMode(assistantMode(school.assistant));
+    setEndpoint(school.assistant?.endpoint ?? "");
     setFormCode(school.code);
     setFormName(school.name);
     setFormWebsite(school.website);
@@ -108,7 +117,8 @@ export default function SchoolManagementPage() {
   };
 
   const handleSave = async () => {
-    if (!formName.trim() || !formCode.trim() || !formWebsite.trim()) return;
+    if (isSaveDisabled) return;
+    const assistant = assistantPatch(mode, endpoint, editing?.assistant);
     setSaving(true);
     try {
       if (editing) {
@@ -118,6 +128,7 @@ export default function SchoolManagementPage() {
           edu_system_url: formEduSystemUrl.trim(),
           features: formFeatures,
           enabled: formEnabled,
+          assistant,
           week_start_day: formWeekStartDay,
         });
         setSchools((prev) => prev.map((s) => (s.code === editing.code ? updated : s)));
@@ -125,6 +136,7 @@ export default function SchoolManagementPage() {
       } else {
         const created = await createSchool({
           code: formCode.trim(),
+          assistant: assistant ?? undefined,
           name: formName.trim(),
           website: formWebsite.trim(),
           edu_system_url: formEduSystemUrl.trim(),
@@ -209,6 +221,19 @@ export default function SchoolManagementPage() {
       },
     },
     {
+      id: "assistant",
+      header: "校园助手",
+      cell: ({ row }) => {
+        const config = row.original.assistant;
+        if (!config) return <span className="text-muted-foreground">未配置</span>;
+        return (
+          <Badge variant={config.enabled ? "default" : "secondary"} title={config.endpoint}>
+            {config.enabled ? "已开启" : "已关闭"}
+          </Badge>
+        );
+      },
+    },
+    {
       accessorKey: "enabled",
       header: "状态",
       cell: ({ getValue }) => (
@@ -230,7 +255,7 @@ export default function SchoolManagementPage() {
       header: "操作",
       cell: ({ row }) => (
         <div className="flex items-center gap-1">
-          <Button variant="ghost" size="icon-sm" className="rounded-lg" onClick={() => openEdit(row.original)}>
+          <Button variant="ghost" size="icon-sm" className="rounded-lg" aria-label={`编辑学校：${row.original.name}`} onClick={() => openEdit(row.original)}>
             <Pencil className="size-3.5" />
           </Button>
           <Button
@@ -256,7 +281,7 @@ export default function SchoolManagementPage() {
     },
   ];
 
-  const isSaveDisabled = saving || !formName.trim() || !formCode.trim() || !formWebsite.trim();
+  const isSaveDisabled = saving || invalidEndpoint || !formName.trim() || !formCode.trim() || !formWebsite.trim();
 
   return (
     <div className="max-w-6xl mx-auto">
@@ -297,14 +322,14 @@ export default function SchoolManagementPage() {
 
       {/* Create/Edit Dialog */}
       <Dialog open={formOpen} onOpenChange={setFormOpen}>
-        <DialogContent className="rounded-2xl sm:max-w-md">
+        <DialogContent className="max-h-[90dvh] grid-rows-[auto_minmax(0,1fr)_auto] rounded-2xl sm:max-w-lg">
           <DialogHeader>
             <DialogTitle>{editing ? "编辑学校" : "添加学校"}</DialogTitle>
             <DialogDescription>
               {editing ? "修改学校信息" : "添加一个新的学校"}
             </DialogDescription>
           </DialogHeader>
-          <div className="grid gap-4 py-4">
+          <div className="grid min-w-0 gap-4 overflow-y-auto overscroll-contain px-1 py-1">
             <div className="space-y-1.5">
               <Label>学校代码 *</Label>
               <Input
@@ -346,6 +371,53 @@ export default function SchoolManagementPage() {
               <p className="text-xs text-muted-foreground">
                 学生登录教务系统的地址，可留空。留空时客户端回退到官方网站。
               </p>
+            </div>
+            <div className="min-w-0 space-y-2 rounded-xl border p-3">
+              <div className="flex items-center justify-between gap-2">
+                <Label htmlFor="assistant-mode">校园助手</Label>
+                <Select value={mode} onValueChange={(value) => setMode(value as AssistantMode)}>
+                  <SelectTrigger id="assistant-mode" className="rounded-lg">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="none">{editing?.assistant ? "清除配置" : "未配置"}</SelectItem>
+                    <SelectItem value="disabled">关闭入口</SelectItem>
+                    <SelectItem value="enabled">开启入口</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              {mode === "none" ? (
+                <p className="text-xs text-muted-foreground">
+                  {editing?.assistant
+                    ? "保存后将删除助手地址。如需保留地址，请选择“关闭入口”。"
+                    : "配置后可在光序中向本校学生开放助手。"}
+                </p>
+              ) : (
+                <>
+                  <Label htmlFor="assistant-endpoint">助手接口地址 · 协议 v1</Label>
+                  <Input
+                    id="assistant-endpoint"
+                    type="url"
+                    value={endpoint}
+                    placeholder="https://api.example.edu.cn/v1/assistant/chat"
+                    onChange={(e) => setEndpoint(e.target.value)}
+                    aria-invalid={invalidEndpoint}
+                    aria-describedby="assistant-hint"
+                    className="rounded-lg"
+                  />
+                  <p id="assistant-hint" className="text-xs text-muted-foreground">
+                    填写 App 可访问的完整 HTTPS 地址。关闭入口会保留地址。
+                  </p>
+                  {invalidEndpoint && (
+                    <p role="alert" className="text-xs text-destructive">
+                      请输入有效的 HTTPS 地址，不能包含账号、密码、查询参数或片段。
+                    </p>
+                  )}
+                  {editing && !formEnabled && mode === "enabled" && (
+                    <p className="text-xs text-muted-foreground">学校已停用，启用学校后入口才会显示。</p>
+                  )}
+                </>
+              )}
             </div>
             <div className="space-y-2">
               <Label>功能模块</Label>
@@ -395,7 +467,7 @@ export default function SchoolManagementPage() {
                   className="rounded"
                 />
                 <Label htmlFor="form-enabled" className="text-sm font-normal cursor-pointer">
-                  启用
+                  启用学校
                 </Label>
               </div>
             )}

@@ -45,7 +45,14 @@ export interface ServiceTokenStatus {
   updated_at: string;
 }
 
+export interface SchoolAssistant {
+  enabled: boolean;
+  endpoint: string;
+  protocol_version: 1;
+}
+
 export interface School {
+  assistant?: SchoolAssistant | null;
   code: string;
   name: string;
   website: string;
